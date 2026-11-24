@@ -25,8 +25,8 @@ $solicitudes = $controller->obtenerBitacoraDia();
     </style>
 </head>
 <body>
-    <h2>Bitácora de Solicitudes Generadas Hoy (<?php echo date('Y-m-d'); ?>)</h2>[cite: 3]
-    <p>Puntos de Atención Consolidados: Comunas 1, 6, 7, 13, 14, 17, 20, 21.</p>[cite: 3]
+    <h2>Bitácora de Solicitudes Generadas Hoy (<?php echo date('Y-m-d'); ?>)</h2>
+    <p>Puntos de Atención Consolidados: Comunas 1, 6, 7, 13, 14, 17, 20, 21.</p>
 
     <table>
         <thead>
