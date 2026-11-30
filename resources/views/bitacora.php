@@ -6,8 +6,18 @@ if (!isset($_SESSION['user_rol']) || $_SESSION['user_rol'] !== 'enrutador') {
     exit;
 }
 
-require_once '../../controllers/EnrutadorController.php';
-$controller = new EnrutadorController();
+require_once __DIR__ . '/../../controllers/EnrutadorController.php';
+
+if (class_exists('App\\Controllers\\EnrutadorController')) {
+    $controller = new \App\Controllers\EnrutadorController();
+} elseif (class_exists('EnrutadorController')) {
+    $controller = new EnrutadorController();
+} else {
+    http_response_code(500);
+    echo 'No se pudo cargar el controlador de enrutador.';
+    exit;
+}
+
 $solicitudes = $controller->obtenerBitacoraDia();
 ?>
 <!DOCTYPE html>
