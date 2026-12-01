@@ -1,35 +1,3 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'DataCiudad')</title>
-    <style>
-        *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#172b4d}
-        header{background:#082f49;color:#fff;padding:16px 5%;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
-        header a{color:#fff;text-decoration:none;margin-right:16px}.container{max-width:1100px;margin:32px auto;padding:0 18px}
-        .card{background:#fff;padding:26px;border-radius:16px;box-shadow:0 8px 30px #0f172a0d}
-        input,select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;margin:6px 0 15px}
-        label{font-weight:600}.btn{display:inline-block;background:#0e7490;color:white;padding:11px 17px;border:0;border-radius:8px;text-decoration:none;cursor:pointer}
-        .btn-secondary{background:#334155}table{width:100%;border-collapse:collapse;background:white;margin-top:18px}th,td{padding:11px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:14px}
-        th{background:#e2f3f7}.alert{padding:12px;border-radius:8px;margin:12px 0}.success{background:#dcfce7;color:#166534}.error{color:#b91c1c;font-size:13px}
-        #mapa{height:360px;border-radius:10px;margin:10px 0 16px}.muted{color:#64748b}
-    </style>
-    @stack('styles')
-</head>
-<body>
-<header>
-    <div><strong>DataCiudad</strong> <span class="muted" style="color:#cbd5e1">| Gestión de encuestas</span></div>
-    @auth
-        <nav>
-            <a href="{{ route('dashboard') }}">Inicio</a>
-            @if(auth()->user()->role === 'ventanilla')<a href="{{ route('ventanilla.solicitudes.create') }}">Nueva solicitud</a>@endif
-            @if(auth()->user()->role === 'enrutador')<a href="{{ route('enrutador.bitacora') }}">Bitácora diaria</a>@endif
-            <form method="POST" action="{{ route('logout') }}" style="display:inline">@csrf<button class="btn btn-secondary" type="submit">Cerrar sesión</button></form>
-        </nav>
-    @endauth
-</header>
-<div class="container">@yield('content')</div>
-@stack('scripts')
-</body>
-</html>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@yield('title','DataCiudad')</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
+:root{--navy:#10243a;--blue:#176b87;--cyan:#e8f5f8;--ink:#172b3d;--muted:#718096;--line:#e4ebf1;--bg:#f4f7fa;--white:#fff;--green:#15856b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'DM Sans',Arial,sans-serif}header{background:var(--navy);color:#fff;padding:17px clamp(18px,4vw,58px);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 5px 22px #10243a22}header strong{font-size:21px;letter-spacing:-.5px}header nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}header a{color:#dcebf2;text-decoration:none;font-size:14px;font-weight:600}header a:hover{color:#fff}.container{max-width:1240px;margin:34px auto;padding:0 22px}.card{background:#fff;padding:clamp(20px,3vw,32px);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 32px #142b4010;margin-bottom:22px}h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1px;margin:0 0 8px}h2{font-size:21px}h3{font-size:17px;margin:24px 0 8px}.muted{color:var(--muted)}label{display:block;font-size:13px;font-weight:700;color:#344b60;margin:12px 0 6px}input,select{width:100%;padding:12px 13px;border:1px solid #d7e1e9;border-radius:10px;background:#fff;color:var(--ink);font:inherit;outline:none}input:focus,select:focus{border-color:#2b8ba8;box-shadow:0 0 0 3px #2b8ba81c}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--blue);color:white;padding:11px 17px;border:0;border-radius:10px;text-decoration:none;font:600 14px 'DM Sans';cursor:pointer}.btn:hover{filter:brightness(.94)}.btn-secondary{background:#30465a}.btn-green{background:var(--green)}.alert{padding:13px 15px;border-radius:11px;margin:14px 0;background:#fff1f0;color:#a12c27}.success{background:#e7f7ef;color:#176b49}.error{color:#b91c1c;font-size:12px}table{width:100%;border-collapse:collapse;background:white;margin-top:16px}th,td{padding:13px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}th{background:#f0f6f8;color:#3d566b;font-size:12px;text-transform:uppercase;letter-spacing:.4px}#mapa{height:390px;border-radius:14px;margin:12px 0 16px;border:1px solid var(--line)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 18px}.stat{padding:20px;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,#fff,#f7fbfc)}.stat small{color:var(--muted);font-weight:700}.stat strong{display:block;font-size:30px;margin-top:7px;color:var(--navy)}.pill{display:inline-block;padding:5px 9px;background:var(--cyan);color:var(--blue);border-radius:30px;font-size:12px;font-weight:700}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}@media(max-width:650px){header nav{gap:10px}.container{margin:18px auto;padding:0 12px}th,td{padding:9px 7px}}
+</style>@stack('styles')</head><body><header><div><strong>◈ DataCiudad</strong><span style="color:#a9c4d1;font-size:12px;margin-left:9px">GESTIÓN DE ENCUESTAS</span></div>@auth<nav><a href="{{route('dashboard')}}">Panel</a>@if(auth()->user()->role==='ventanilla')<a href="{{route('ventanilla.solicitudes.create')}}">Nueva solicitud</a><a href="{{route('ventanilla.rutas')}}">Entregas</a>@endif @if(auth()->user()->role==='enrutador')<a href="{{route('enrutador.bitacora')}}">Bitácora</a><a href="{{route('enrutador.rutas')}}">Hojas de ruta</a><a href="{{route('enrutador.puntos')}}">Puntos</a>@endif @if(auth()->user()->role==='administrador')<a href="{{route('admin.informe')}}">Informes</a><a href="{{route('admin.puntos')}}">Puntos</a>@endif<form method="POST" action="{{route('logout')}}" style="display:inline">@csrf<button class="btn btn-secondary" type="submit">Salir</button></form></nav>@endauth</header><main class="container">@yield('content')</main>@stack('scripts')</body></html>

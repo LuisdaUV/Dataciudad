@@ -1,25 +1,9 @@
 <?php
-
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\EnrutadorController;
-use App\Http\Controllers\SolicitudController;
-use Illuminate\Support\Facades\Route;
-
-Route::middleware('guest')->group(function () {
-    Route::get('/', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
-});
-
-Route::middleware('auth')->group(function () {
-    Route::get('/dashboard', fn () => view('dashboard'))->name('dashboard');
-    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-
-    Route::middleware('role:ventanilla')->prefix('ventanilla')->name('ventanilla.')->group(function () {
-        Route::get('/solicitudes/crear', [SolicitudController::class, 'create'])->name('solicitudes.create');
-        Route::post('/solicitudes', [SolicitudController::class, 'store'])->name('solicitudes.store');
-    });
-
-    Route::middleware('role:enrutador')->prefix('enrutador')->name('enrutador.')->group(function () {
-        Route::get('/bitacora', [EnrutadorController::class, 'bitacora'])->name('bitacora');
-    });
+use App\Http\Controllers\AuthController; use App\Http\Controllers\EnrutadorController; use App\Http\Controllers\SolicitudController; use App\Http\Controllers\OperacionesController; use Illuminate\Support\Facades\Route;
+Route::middleware('guest')->group(function(){Route::get('/',[AuthController::class,'showLogin'])->name('login');Route::post('/login',[AuthController::class,'login'])->name('login.submit');});
+Route::middleware('auth')->group(function(){Route::get('/dashboard',[OperacionesController::class,'dashboard'])->name('dashboard');Route::post('/logout',[AuthController::class,'logout'])->name('logout');
+ Route::middleware('role:ventanilla')->prefix('ventanilla')->name('ventanilla.')->group(function(){Route::get('/solicitudes/crear',[SolicitudController::class,'create'])->name('solicitudes.create');Route::post('/solicitudes',[SolicitudController::class,'store'])->name('solicitudes.store');Route::get('/rutas',[OperacionesController::class,'rutas'])->name('rutas');Route::post('/rutas/{ruta}/entregar',[OperacionesController::class,'entregar'])->name('rutas.entregar');});
+ Route::middleware('role:enrutador')->prefix('enrutador')->name('enrutador.')->group(function(){Route::get('/bitacora',[EnrutadorController::class,'bitacora'])->name('bitacora');Route::get('/rutas',[OperacionesController::class,'rutas'])->name('rutas');Route::post('/rutas',[OperacionesController::class,'crearRuta'])->name('rutas.store');Route::get('/puntos-atencion',[OperacionesController::class,'puntos'])->name('puntos');});
+ Route::middleware('role:administrador')->prefix('admin')->name('admin.')->group(function(){Route::get('/informe',[OperacionesController::class,'informe'])->name('informe');Route::get('/puntos-atencion',[OperacionesController::class,'puntos'])->name('puntos');});
+ Route::middleware('role:encuestador')->get('/encuestador/mis-rutas',[OperacionesController::class,'rutas'])->name('encuestador.rutas');
 });
