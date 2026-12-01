@@ -4,54 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Models\Solicitud;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class SolicitudController extends Controller
 {
     public function create()
     {
-        return view('solicitudes.create');
+        $barrios = config('territorio.barrios');
+        ksort($barrios, SORT_NATURAL | SORT_FLAG_CASE);
+        $puntos = array_keys(config('territorio.puntos'));
+
+        $barrioAnterior = session()->getOldInput('barrio');
+        $sectorAnterior = is_string($barrioAnterior) ? ($barrios[$barrioAnterior] ?? '') : '';
+
+        return view('solicitudes.create', compact('barrios', 'puntos', 'sectorAnterior'));
     }
 
     public function store(Request $request)
     {
-        $barrios = [
-            'Terrón Colorado' => 'Comuna 1',
-            'Vista Hermosa' => 'Comuna 1',
-            'Aguacatal' => 'Comuna 1',
-
-            'San Luis' => 'Comuna 6',
-            'Los Guaduales' => 'Comuna 6',
-            'Petecuy I' => 'Comuna 6',
-
-            'Alfonso López' => 'Comuna 7',
-            'Siete de Agosto' => 'Comuna 7',
-
-            'El Pondaje' => 'Comuna 13',
-            'Marroquín I' => 'Comuna 13',
-            'Los Comuneros II' => 'Comuna 13',
-
-            'Alirio Mora Beltrán' => 'Comuna 14',
-            'Manuela Beltrán' => 'Comuna 14',
-            'Marroquín II' => 'Comuna 14',
-
-            'El Ingenio' => 'Comuna 17',
-            'Ciudadela Comfandi' => 'Comuna 17',
-            'Valle del Lili' => 'Comuna 17',
-
-            'Siloé' => 'Comuna 20',
-            'Lleras Camargo' => 'Comuna 20',
-            'Belisario Caicedo' => 'Comuna 20',
-
-            'Desepaz' => 'Comuna 21',
-            'Potrero Grande' => 'Comuna 21',
-            'Ciudad Talanga' => 'Comuna 21',
-
-            'Pance' => 'Pance (corregimiento)',
-            'La Buitrera' => 'La Buitrera (corregimiento)',
-            'Felidia' => 'Felidia (corregimiento)',
-            'El Hormiguero' => 'El Hormiguero (corregimiento)',
-            'Navarro' => 'Navarro (corregimiento)',
-        ];
+        $barrios = config('territorio.barrios');
 
         $validated = $request->validate([
 
@@ -70,7 +41,7 @@ class SolicitudController extends Controller
             'barrio' => [
                 'required',
                 'string',
-                'in:' . implode(',', array_keys($barrios))
+                Rule::in(array_keys($barrios)),
             ],
 
             'comuna_corregimiento' => [
@@ -95,7 +66,7 @@ class SolicitudController extends Controller
             'punto_atencion' => [
                 'required',
                 'string',
-                'max:80'
+                Rule::in(array_keys(config('territorio.puntos'))),
             ],
 
             'latitud' => [
@@ -111,6 +82,9 @@ class SolicitudController extends Controller
             ],
 
         ], [
+
+            'barrio.in' => 'Selecciona un barrio o vereda del catálogo.',
+            'punto_atencion.in' => 'Selecciona un punto de atención habilitado.',
 
             'celular.required' =>
                 'Debes ingresar un número de celular.',

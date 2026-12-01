@@ -1,11 +1,141 @@
 <?php
+
 namespace App\Http\Controllers;
-use App\Models\HojaRuta; use App\Models\Solicitud; use App\Models\User; use Illuminate\Http\Request; use Illuminate\Support\Facades\DB;
-class OperacionesController extends Controller {
- public function dashboard(){ $total=Solicitud::count(); $hoy=Solicitud::whereDate('created_at',today())->count(); $pendientes=Solicitud::whereDoesntHave('hojasRuta')->count(); $rutas=HojaRuta::count(); $porSector=Solicitud::select('comuna_corregimiento',DB::raw('count(*) as total'))->groupBy('comuna_corregimiento')->orderBy('comuna_corregimiento')->get(); return view('dashboard',compact('total','hoy','pendientes','rutas','porSector')); }
- public function puntos(){ $puntos=[['Comuna 1','3.487,-76.543'],['Comuna 6','3.480,-76.493'],['Comuna 7','3.461,-76.484'],['Comuna 13','3.414,-76.485'],['Comuna 14','3.416,-76.470'],['Comuna 17 - Oficina principal','3.373,-76.540'],['Comuna 20','3.421,-76.567'],['Comuna 21','3.420,-76.458']]; return view('operaciones.puntos',compact('puntos')); }
- public function rutas(){ $rutas=HojaRuta::with(['encuestador','solicitudes'])->latest()->get(); $encuestadores=User::where('role','encuestador')->orderBy('name')->get(); $solicitudes=Solicitud::whereDoesntHave('hojasRuta')->orderBy('created_at')->get(); return view('operaciones.rutas',compact('rutas','encuestadores','solicitudes')); }
- public function crearRuta(Request $request){$data=$request->validate(['encuestador_id'=>'required|exists:users,id','solicitud_ids'=>'required|array|min:1|max:20','solicitud_ids.*'=>'required|exists:solicituds,id','fecha_programada'=>'required|date']); if(count($data['solicitud_ids'])>20) return back()->withErrors(['solicitud_ids'=>'Máximo 20 solicitudes por hoja de ruta.']); $valid=User::whereKey($data['encuestador_id'])->where('role','encuestador')->exists(); abort_unless($valid,422,'El usuario seleccionado no es encuestador.'); DB::transaction(function()use($data,$request){$ruta=HojaRuta::create(['encuestador_id'=>$data['encuestador_id'],'creado_por'=>$request->user()->id,'fecha_programada'=>$data['fecha_programada']]); foreach(array_values($data['solicitud_ids']) as $i=>$id)$ruta->solicitudes()->attach($id,['orden'=>$i+1]);}); return back()->with('success','Hoja de ruta generada correctamente.'); }
- public function entregar(Request $request,HojaRuta $ruta){abort_unless($ruta->estado==='generada',422,'Esta ruta ya fue entregada.');$ruta->update(['estado'=>'entregada','entregada_en'=>now(),'entregada_por'=>$request->user()->id]);return back()->with('success','Entrega registrada correctamente.');}
- public function informe(){ $solicitudes=Solicitud::with('usuario')->latest()->get(); return view('operaciones.informe',compact('solicitudes')); }
+
+use App\Models\HojaRuta;
+use App\Models\Solicitud;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class OperacionesController extends Controller
+{
+    public function dashboard()
+    {
+        $total = Solicitud::count();
+        $hoy = Solicitud::whereDate('created_at', today())->count();
+        $pendientes = Solicitud::whereDoesntHave('hojasRuta')->count();
+        $rutas = HojaRuta::count();
+        $porSector = Solicitud::select('comuna_corregimiento', DB::raw('count(*) as total'))
+            ->groupBy('comuna_corregimiento')
+            ->orderBy('comuna_corregimiento')
+            ->get();
+
+        return view('dashboard', compact('total', 'hoy', 'pendientes', 'rutas', 'porSector'));
+    }
+
+    public function puntos()
+    {
+        return view('operaciones.puntos', ['puntos' => config('territorio.puntos')]);
+    }
+
+    public function rutas(Request $request)
+    {
+        $rol = $request->user()->role;
+        $rutas = HojaRuta::with(['encuestador', 'creador', 'responsableEntrega'])
+            ->withCount('solicitudes')
+            ->latest()
+            ->get();
+        $encuestadores = collect();
+        $solicitudes = collect();
+
+        if ($rol === 'enrutador') {
+            $encuestadores = User::where('role', 'encuestador')->orderBy('name')->get();
+            $solicitudes = Solicitud::whereDoesntHave('hojasRuta')->orderBy('created_at')->get();
+        }
+
+        return view('operaciones.rutas', compact('rol', 'rutas', 'encuestadores', 'solicitudes'));
+    }
+
+    public function misRutas(Request $request)
+    {
+        $rutas = HojaRuta::where('encuestador_id', $request->user()->id)
+            ->with('responsableEntrega')
+            ->withCount('solicitudes')
+            ->latest()
+            ->get();
+
+        $rutas->where('estado', 'entregada')->load('solicitudes');
+
+        return view('operaciones.mis-rutas', compact('rutas'));
+    }
+
+    public function crearRuta(Request $request)
+    {
+        $data = $request->validate([
+            'encuestador_id' => [
+                'required',
+                'integer',
+                Rule::exists('users', 'id')->where('role', 'encuestador'),
+            ],
+            'solicitud_ids' => ['required', 'array', 'list', 'min:1', 'max:20'],
+            'solicitud_ids.*' => ['required', 'integer', 'distinct', 'exists:solicituds,id'],
+            'fecha_programada' => ['required', 'date_format:Y-m-d'],
+        ], [
+            'encuestador_id.exists' => 'Selecciona un encuestador válido.',
+            'solicitud_ids.max' => 'Selecciona máximo 20 solicitudes.',
+            'solicitud_ids.*.distinct' => 'Cada solicitud solo puede aparecer una vez en la hoja.',
+        ]);
+
+        DB::transaction(function () use ($data, $request) {
+            $ids = $data['solicitud_ids'];
+
+            // Serializa la asignación cuando dos hojas incluyen la misma solicitud.
+            $solicitudesBloqueadas = Solicitud::whereKey($ids)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id');
+
+            $hayAsignadas = DB::table('hoja_ruta_solicitud')
+                ->whereIn('solicitud_id', $ids)
+                ->exists();
+
+            if ($solicitudesBloqueadas->count() !== count($ids) || $hayAsignadas) {
+                throw ValidationException::withMessages([
+                    'solicitud_ids' => 'Una o más solicitudes ya no están disponibles. Revisa la selección e inténtalo de nuevo.',
+                ]);
+            }
+
+            $ruta = HojaRuta::create([
+                'encuestador_id' => $data['encuestador_id'],
+                'creado_por' => $request->user()->id,
+                'fecha_programada' => $data['fecha_programada'],
+            ]);
+
+            $visitas = [];
+            foreach ($ids as $indice => $id) {
+                $visitas[$id] = ['orden' => $indice + 1];
+            }
+
+            $ruta->solicitudes()->attach($visitas);
+        }, 3);
+
+        return back()->with('success', 'Hoja de ruta generada correctamente.');
+    }
+
+    public function entregar(Request $request, HojaRuta $ruta)
+    {
+        $entregada = HojaRuta::whereKey($ruta->id)
+            ->where('estado', 'generada')
+            ->update([
+                'estado' => 'entregada',
+                'entregada_en' => now(),
+                'entregada_por' => $request->user()->id,
+            ]);
+
+        if (!$entregada) {
+            return back()->withErrors(['entrega' => 'Esta hoja de ruta ya fue entregada.']);
+        }
+
+        return back()->with('success', 'Entrega registrada correctamente.');
+    }
+
+    public function informe()
+    {
+        $solicitudes = Solicitud::with('usuario')->latest()->get();
+
+        return view('operaciones.informe', compact('solicitudes'));
+    }
 }

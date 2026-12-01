@@ -136,6 +136,11 @@
 
                 <select id="barrio" name="barrio" required>
                     <option value="">Selecciona barrio</option>
+                    @foreach($barrios as $barrio => $sector)
+                        <option value="{{ $barrio }}" data-comuna="{{ $sector }}" @selected(old('barrio') === $barrio)>
+                            {{ $barrio }}
+                        </option>
+                    @endforeach
                 </select>
             </div>
 
@@ -145,7 +150,7 @@
                 <input
                     id="sector"
                     name="comuna_corregimiento"
-                    value="{{ old('comuna_corregimiento') }}"
+                    value="{{ $sectorAnterior }}"
                     readonly
                     required
                     placeholder="Se completa automáticamente"
@@ -158,16 +163,7 @@
                 <select name="punto_atencion" required>
                     <option value="">Selecciona punto</option>
 
-                    @foreach([
-                        'Comuna 1',
-                        'Comuna 6',
-                        'Comuna 7',
-                        'Comuna 13',
-                        'Comuna 14',
-                        'Comuna 17 - Oficina principal',
-                        'Comuna 20',
-                        'Comuna 21'
-                    ] as $p)
+                    @foreach($puntos as $p)
 
                         <option value="{{ $p }}"
                             @selected(old('punto_atencion') == $p)>
@@ -284,76 +280,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // 1. BARRIOS Y COMUNAS
     // ==========================================
 
-    const barrios = {
-        'Terrón Colorado': 'Comuna 1',
-        'Vista Hermosa': 'Comuna 1',
-        'Aguacatal': 'Comuna 1',
-
-        'San Luis': 'Comuna 6',
-        'Los Guaduales': 'Comuna 6',
-        'Petecuy I': 'Comuna 6',
-
-        'Alfonso López': 'Comuna 7',
-        'Siete de Agosto': 'Comuna 7',
-
-        'El Pondaje': 'Comuna 13',
-        'Marroquín I': 'Comuna 13',
-        'Los Comuneros II': 'Comuna 13',
-
-        'Alirio Mora Beltrán': 'Comuna 14',
-        'Manuela Beltrán': 'Comuna 14',
-        'Marroquín II': 'Comuna 14',
-
-        'El Ingenio': 'Comuna 17',
-        'Ciudadela Comfandi': 'Comuna 17',
-        'Valle del Lili': 'Comuna 17',
-
-        'Siloé': 'Comuna 20',
-        'Lleras Camargo': 'Comuna 20',
-        'Belisario Caicedo': 'Comuna 20',
-
-        'Desepaz': 'Comuna 21',
-        'Potrero Grande': 'Comuna 21',
-        'Ciudad Talanga': 'Comuna 21',
-
-        'Pance': 'Pance (corregimiento)',
-        'La Buitrera': 'La Buitrera (corregimiento)',
-        'Felidia': 'Felidia (corregimiento)',
-        'El Hormiguero': 'El Hormiguero (corregimiento)',
-        'Navarro': 'Navarro (corregimiento)'
-    };
-
     const selectBarrio = document.getElementById('barrio');
     const campoSector = document.getElementById('sector');
 
-    Object.entries(barrios)
-        .sort((a, b) => a[0].localeCompare(b[0], 'es'))
-        .forEach(function ([nombre, comuna]) {
-
-            const opcion = document.createElement('option');
-
-            opcion.value = nombre;
-            opcion.textContent = nombre;
-            opcion.dataset.comuna = comuna;
-
-            selectBarrio.appendChild(opcion);
-        });
-
     selectBarrio.addEventListener('change', function () {
-
-        const opcion = selectBarrio.selectedOptions[0];
-
-        campoSector.value = opcion
-            ? (opcion.dataset.comuna || '')
-            : '';
+        campoSector.value = selectBarrio.selectedOptions[0]?.dataset.comuna || '';
     });
-
-    const barrioAnterior = @json(old('barrio'));
-
-    if (barrioAnterior) {
-        selectBarrio.value = barrioAnterior;
-        selectBarrio.dispatchEvent(new Event('change'));
-    }
 
     // ==========================================
     // 2. VALIDACIÓN DEL CELULAR

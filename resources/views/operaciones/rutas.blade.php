@@ -5,10 +5,6 @@
 
 @section('content')
 
-@php
-    $rol = auth()->user()->role;
-@endphp
-
 <div class="card">
 
     <h1 style="margin-top:0;">Gestión de hojas de ruta</h1>
@@ -17,20 +13,21 @@
         Administración y asignación de solicitudes a los encuestadores.
     </p>
 
+    @if(session('success'))
+        <div class="alert success">{{ session('success') }}</div>
+    @endif
+
+    @if($errors->any())
+        <div class="alert">
+            @foreach($errors->all() as $error)
+                <div>{{ $error }}</div>
+            @endforeach
+        </div>
+    @endif
+
     @if($rol === 'enrutador')
 
         <h2>Crear una nueva hoja de ruta</h2>
-
-        @if($errors->any())
-            <div style="background:#fee2e2;color:#991b1b;padding:15px;border-radius:8px;margin-bottom:18px;">
-                <strong>No se pudo generar la hoja de ruta:</strong>
-                <ul style="margin-bottom:0;">
-                    @foreach($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
 
         <form method="POST" action="{{ route('enrutador.rutas.store') }}">
             @csrf
@@ -150,7 +147,7 @@
 
     @if($rol === 'ventanilla')
 
-        <h2>Hojas de ruta pendientes de entrega</h2>
+        <h2>Entregas de hojas de ruta</h2>
 
         <p style="color:#64748b;">
             Registra la entrega de las hojas de ruta a los encuestadores.
@@ -172,6 +169,8 @@
                     <th style="padding:12px;">Fecha programada</th>
                     <th style="padding:12px;">Solicitudes</th>
                     <th style="padding:12px;">Estado</th>
+                    <th style="padding:12px;">Registrada por</th>
+                    <th style="padding:12px;">Entrega</th>
 
                     @if($rol === 'ventanilla')
                         <th style="padding:12px;">Acción</th>
@@ -200,7 +199,7 @@
                         </td>
 
                         <td style="padding:12px;">
-                            {{ $ruta->solicitudes->count() }}
+                            {{ $ruta->solicitudes_count }}
                         </td>
 
                         <td style="padding:12px;">
@@ -208,6 +207,20 @@
                                 <span style="color:#15803d;font-weight:bold;">Entregada</span>
                             @else
                                 <span style="color:#b45309;font-weight:bold;">Generada</span>
+                            @endif
+                        </td>
+
+                        <td style="padding:12px;">
+                            {{ $ruta->creador?->name ?? 'Sin registro' }}
+                        </td>
+
+                        <td style="padding:12px;">
+                            @if($ruta->entregada_en)
+                                {{ $ruta->responsableEntrega?->name ?? 'Sin registro' }}
+                                <br>
+                                {{ $ruta->entregada_en->setTimezone('America/Bogota')->format('d/m/Y H:i') }}
+                            @else
+                                Pendiente
                             @endif
                         </td>
 
@@ -242,7 +255,7 @@
                 @empty
 
                     <tr>
-                        <td colspan="{{ $rol === 'ventanilla' ? 6 : 5 }}"
+                        <td colspan="{{ $rol === 'ventanilla' ? 8 : 7 }}"
                             style="padding:20px;text-align:center;">
                             Todavía no hay hojas de ruta generadas.
                         </td>
@@ -261,7 +274,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const casillas = document.querySelectorAll('.solicitud-checkbox');
     const contador = document.getElementById('contador');
-    const formulario = document.querySelector('form[action="{{ route('enrutador.rutas.store') }}"]');
+    const formulario = document.querySelector('form[action="{{ route("enrutador.rutas.store") }}"]');
 
     function actualizarContador() {
 
