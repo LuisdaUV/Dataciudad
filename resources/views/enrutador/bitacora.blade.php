@@ -113,6 +113,19 @@
 </style>
 @endpush
 
+@push('styles')
+    <style>
+        tbody td:nth-child(8),
+        tbody td:nth-child(8) span {
+            color: #172b3d !important;
+        }
+
+        tbody td:nth-child(8) span {
+            background-color: #eef2f7 !important;
+        }
+    </style>
+@endpush
+
 @section('content')
 <div class="card">
     <div class="bitacora-header">
