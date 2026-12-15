@@ -111,6 +111,42 @@ class ControlDeSolicitudesTest extends TestCase
             ->assertDontSee('Visita primera');
     }
 
+    public function test_mapa_filtra_por_radicacion_y_ubica_la_solicitud_en_su_domicilio(): void
+    {
+        $ventanilla = User::factory()->create(['role' => 'ventanilla']);
+        $enrutador = User::factory()->create(['role' => 'enrutador']);
+        $datos = [
+            ...$this->datosSolicitud('Nombre reservado'),
+            'punto_atencion' => 'Comuna 6',
+            'latitud' => 3.4527,
+            'longitud' => -76.561,
+        ];
+
+        $this->actingAs($ventanilla)
+            ->post(route('ventanilla.solicitudes.store'), $datos)
+            ->assertRedirect(route('ventanilla.solicitudes.create'));
+
+        $radicada = Solicitud::sole();
+        Solicitud::create($this->datosSolicitud('Otra solicitud'));
+
+        $url = route('enrutador.puntos', ['solicitudes' => 1, 'punto' => 'Comuna 6']);
+        $this->get($url)->assertForbidden();
+        $this->actingAs($enrutador);
+
+        $this->get(route('enrutador.puntos'))->assertOk()
+            ->assertViewHas('solicitudesMapa', fn ($solicitudes) => $solicitudes->isEmpty());
+
+        $this->get($url)->assertOk()->assertViewHas('solicitudesMapa', fn ($solicitudes) => $solicitudes->all() === [[
+            'id' => $radicada->id,
+            'punto' => 'Comuna 6',
+            'sector' => 'Comuna 1',
+            'coordenadas' => [3.4527, -76.561],
+        ]])->assertDontSee('Nombre reservado');
+
+        $this->get(route('enrutador.puntos', ['solicitudes' => 1]))->assertOk()
+            ->assertViewHas('solicitudesMapa', fn ($solicitudes) => $solicitudes->count() === 2);
+    }
+
     private function datosSolicitud(string $nombres): array
     {
         return [

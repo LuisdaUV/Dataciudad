@@ -1,0 +1,471 @@
+diff --git a/app/Http/Controllers/OperacionesController.php b/app/Http/Controllers/OperacionesController.php
+index 386409d..e3d2716 100644
+--- a/app/Http/Controllers/OperacionesController.php
++++ b/app/Http/Controllers/OperacionesController.php
+@@ -26,9 +26,36 @@ public function dashboard()
+         return view('dashboard', compact('total', 'hoy', 'pendientes', 'rutas', 'porSector'));
+     }
+ 
+-    public function puntos()
++    public function puntos(Request $request)
+     {
+-        return view('operaciones.puntos', ['puntos' => config('territorio.puntos')]);
++        $puntos = config('territorio.puntos');
++        $puntoSeleccionado = $request->query('punto');
++        $consultarSolicitudes = $request->boolean('solicitudes');
++
++        abort_if(
++            $puntoSeleccionado !== null &&
++            (!is_string($puntoSeleccionado) || !isset($puntos[$puntoSeleccionado])),
++            422,
++            'El punto de atención seleccionado no es válido.'
++        );
++
++        $solicitudesMapa = collect();
++
++        if ($consultarSolicitudes) {
++            $solicitudesMapa = Solicitud::query()
++                ->when($puntoSeleccionado, fn ($consulta) => $consulta->where('punto_atencion', $puntoSeleccionado))
++                ->whereBetween('latitud', [-90, 90])
++                ->whereBetween('longitud', [-180, 180])
++                ->get(['id', 'punto_atencion', 'comuna_corregimiento', 'latitud', 'longitud'])
++                ->map(fn (Solicitud $solicitud) => [
++                    'id' => $solicitud->id,
++                    'punto' => $solicitud->punto_atencion,
++                    'sector' => $solicitud->comuna_corregimiento,
++                    'coordenadas' => [(float) $solicitud->latitud, (float) $solicitud->longitud],
++                ]);
++        }
++
++        return view('operaciones.puntos', compact('puntos', 'puntoSeleccionado', 'consultarSolicitudes', 'solicitudesMapa'));
+     }
+ 
+     public function rutas(Request $request)
+diff --git a/resources/views/operaciones/puntos.blade.php b/resources/views/operaciones/puntos.blade.php
+index 8bbe0f0..f5f50e6 100644
+--- a/resources/views/operaciones/puntos.blade.php
++++ b/resources/views/operaciones/puntos.blade.php
+@@ -21,10 +21,12 @@
+         }
+ 
+         .puntos-mapa-panel {
+-            display: grid;
++            display: flex;
++            flex-direction: column;
+         }
+ 
+         #mapa-puntos {
++            flex: 1;
+             min-height: 480px;
+             border: 1px solid #dbe5ec;
+             border-radius: 12px;
+@@ -150,6 +152,42 @@
+             margin: 3px 0;
+         }
+ 
++        .solicitudes-filtro {
++            display: flex;
++            flex-wrap: wrap;
++            gap: 10px;
++            align-items: end;
++            margin-bottom: 12px;
++        }
++
++        .solicitudes-filtro label {
++            display: grid;
++            gap: 5px;
++            min-width: 0;
++            max-width: 100%;
++            font-weight: 600;
++        }
++
++        .solicitudes-filtro select {
++            width: 100%;
++        }
++
++        .solicitud-pin {
++            display: block;
++            width: 14px;
++            height: 14px;
++            border: 2px solid white;
++            border-radius: 3px;
++            background: var(--punto-color);
++            box-shadow: 0 0 0 1px var(--punto-color);
++            transform: rotate(45deg);
++        }
++
++        .solicitud-marcador:focus-visible .solicitud-pin {
++            outline: 2px solid #132d40;
++            outline-offset: 3px;
++        }
++
+         @media (max-width: 760px) {
+             .puntos-grid { grid-template-columns: minmax(0, 1fr); }
+             #mapa-puntos { min-height: clamp(290px, 48vh, 430px); }
+@@ -164,7 +202,40 @@
+ 
+         <div class="puntos-grid">
+             <div class="puntos-mapa-panel">
+-                <div id="mapa-puntos" data-puntos="{{ json_encode($puntos, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}" role="region" aria-label="Mapa de los puntos de atención" hidden></div>
++
++                <form class="solicitudes-filtro" method="GET" action="{{ url()->current() }}">
++                    <label for="punto-solicitudes">
++                        Solicitudes por punto de atención
++                        <select id="punto-solicitudes" name="punto">
++                            <option value="">Todos los puntos</option>
++                            @foreach($puntos as $clave => $punto)
++                                <option value="{{ $clave }}" @selected($puntoSeleccionado === $clave)>
++                                    Comuna {{ $punto['comuna'] }} · {{ $punto['nombre'] }}
++                                </option>
++                            @endforeach
++                        </select>
++                    </label>
++                    <button class="btn" type="submit" name="solicitudes" value="1">Ver solicitudes</button>
++                    @if($consultarSolicitudes)
++                        <a class="btn btn-secondary" href="{{ url()->current() }}">Ocultar solicitudes</a>
++                    @endif
++                </form>
++
++                @if($consultarSolicitudes)
++                    <p class="muted" style="margin: 0 0 12px">
++                        @if($solicitudesMapa->isEmpty())
++                            No hay solicitudes georreferenciadas para esta consulta.
++                        @else
++                            {{ $solicitudesMapa->count() }} {{ $solicitudesMapa->count() === 1 ? 'solicitud georreferenciada' : 'solicitudes georreferenciadas' }}.
++                            Cada rombo señala la ubicación registrada y usa el color de su punto de atención.
++                        @endif
++                    </p>
++                @endif
++
++                <div id="mapa-puntos"
++                     data-puntos="{{ json_encode($puntos, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
++                     data-solicitudes="{{ json_encode($solicitudesMapa->all(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
++                     role="region" aria-label="Mapa de los puntos de atención" hidden></div>
+                 <noscript><p class="muted">Selecciona una dirección para abrirla en Google Maps.</p></noscript>
+                 <p id="aviso-mapa-puntos" class="muted" role="status" hidden>
+                     El mapa no está disponible. Puedes abrir cada dirección en Google Maps.
+@@ -174,6 +245,7 @@
+             <section class="puntos-directorio" aria-labelledby="titulo-directorio">
+                 <h2 id="titulo-directorio">Directorio de puntos</h2>
+                 <ul class="puntos-lista">
++                    @php($totalesPorPunto = $solicitudesMapa->countBy('punto'))
+                     @foreach($puntos as $clave => $punto)
+                         <li>
+                             <a class="punto-enlace" style="--punto-color: {{ $punto['color'] }}"
+@@ -184,6 +256,12 @@
+                                     <small>Comuna {{ $punto['comuna'] }}</small>
+                                     <strong>{{ $punto['nombre'] }}</strong>
+                                     <span>{{ $punto['direccion'] }}</span>
++                                    @if($consultarSolicitudes && (!$puntoSeleccionado || $puntoSeleccionado === $clave))
++                                        <small>
++                                            {{ $totalesPorPunto->get($clave, 0) }}
++                                            {{ $totalesPorPunto->get($clave, 0) === 1 ? 'solicitud' : 'solicitudes' }}
++                                        </small>
++                                    @endif
+                                 </span>
+                                 <span class="punto-indicador" aria-hidden="true">›</span>
+                             </a>
+@@ -206,8 +284,10 @@
+         } else {
+             mapaPuntos.hidden = false;
+             const puntos = JSON.parse(mapaPuntos.dataset.puntos);
++            const solicitudes = JSON.parse(mapaPuntos.dataset.solicitudes);
+             const mapa = L.map(mapaPuntos, { zoomSnap: 0.5 });
+-            const coordenadas = Object.values(puntos).map(punto => punto.coordenadas);
++            const ubicaciones = solicitudes.length ? solicitudes : Object.values(puntos);
++            const coordenadas = ubicaciones.map(ubicacion => ubicacion.coordenadas);
+             mapa.fitBounds(coordenadas, { padding: [28, 28], maxZoom: 13.5 });
+ 
+             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+@@ -215,6 +295,37 @@
+                 maxZoom: 19
+             }).addTo(mapa);
+ 
++            solicitudes.forEach(function (solicitud) {
++                const punto = puntos[solicitud.punto];
++                const etiqueta = 'Solicitud #' + solicitud.id;
++                const pin = document.createElement('span');
++                pin.className = 'solicitud-pin';
++                pin.style.setProperty('--punto-color', punto?.color || '#586474');
++                pin.setAttribute('aria-hidden', 'true');
++
++                const contenido = document.createElement('div');
++                const titulo = document.createElement('strong');
++                const radicacion = document.createElement('div');
++                const sector = document.createElement('div');
++                titulo.textContent = etiqueta;
++                radicacion.textContent = 'Radicada en ' + (punto?.nombre || solicitud.punto || 'punto sin identificar');
++                sector.textContent = 'Sector de la solicitud: ' + solicitud.sector;
++                contenido.append(titulo, radicacion, sector);
++
++                const marcador = L.marker(solicitud.coordenadas, {
++                    title: etiqueta,
++                    zIndexOffset: 1000,
++                    icon: L.divIcon({
++                        className: 'solicitud-marcador',
++                        html: pin,
++                        iconSize: [14, 14],
++                        iconAnchor: [7, 7],
++                        popupAnchor: [0, -8]
++                    })
++                }).addTo(mapa).bindPopup(contenido);
++                marcador.getElement().setAttribute('aria-label', etiqueta);
++            });
++
+             enlacesPuntos.forEach(function (enlace) {
+                 const punto = puntos[enlace.dataset.punto];
+                 const comuna = 'Comuna ' + punto.comuna;
+diff --git a/resources/views/solicitudes/create.blade.php b/resources/views/solicitudes/create.blade.php
+index 368ed89..a01a699 100644
+--- a/resources/views/solicitudes/create.blade.php
++++ b/resources/views/solicitudes/create.blade.php
+@@ -356,6 +356,7 @@ function validarCelular() {
+     const botonBuscar = document.getElementById('buscar');
+     const campoDireccion = document.getElementById('direccion');
+     const enlaceGoogle = document.getElementById('enlace-google');
++    let versionUbicacion = 0;
+ 
+     function actualizarEnlaceGoogle(texto) {
+         enlaceGoogle.href =
+@@ -363,54 +364,54 @@ function actualizarEnlaceGoogle(texto) {
+             encodeURIComponent((texto || '') + ', Cali, Colombia');
+     }
+ 
+-    // Geocodificación inversa con Nominatim al marcar punto en el mapa
++    function asignarDireccion(direccion) {
++        const texto = direccion.trim();
++        if (texto) {
++            campoDireccion.value = Array.from(texto).slice(0, campoDireccion.maxLength).join('');
++            actualizarEnlaceGoogle(campoDireccion.value);
++        }
++    }
++
+     async function completarDireccionDesdeCoordenadas(lat, lon) {
+-        estado.textContent = 'Obteniendo dirección del punto seleccionado...';
++        const version = ++versionUbicacion;
++        resultados.replaceChildren();
++        estado.textContent = 'Buscando una dirección cercana al marcador…';
++
++        const url = new URL('https://nominatim.openstreetmap.org/reverse');
++        url.search = new URLSearchParams({
++            format: 'jsonv2',
++            lat: lat.toFixed(7),
++            lon: lon.toFixed(7),
++            addressdetails: '1',
++            zoom: '18'
++        });
+ 
++        let direccion = '';
+         try {
+-            const url = new URL('https://nominatim.openstreetmap.org/reverse');
+-            url.searchParams.set('format', 'jsonv2');
+-            url.searchParams.set('lat', lat);
+-            url.searchParams.set('lon', lon);
+-            url.searchParams.set('addressdetails', '1');
+-            url.searchParams.set('zoom', '18');
+-
+-            const respuesta = await conTiempoLimite(url.toString(), 8000);
+-            if (!respuesta.ok) {
+-                throw new Error('Nominatim reverse no respondió.');
++            const respuesta = await conTiempoLimite(url, 8000);
++            if (respuesta.ok) {
++                const datos = await respuesta.json();
++                const dir = datos.address || {};
++                const via = dir.road || dir.pedestrian || dir.residential || dir.path;
++                if (via) {
++                    const nomenclatura = [via, dir.house_number].filter(Boolean).join(' #');
++                    direccion = [nomenclatura, dir.neighbourhood || dir.suburb || dir.quarter, dir.city || dir.town]
++                        .filter(Boolean).join(', ');
++                }
+             }
++        } catch {
++            // El marcador y la dirección escrita se conservan si falla la consulta.
++        }
+ 
+-            const datos = await respuesta.json();
+-            const dir = datos.address || {};
+-
+-            const via = dir.road || dir.pedestrian || dir.residential || dir.path || '';
+-            const numero = dir.house_number ? ('# ' + dir.house_number) : '';
+-            const viaCompleta = [via, numero].filter(Boolean).join(' ');
+-            const barrio = dir.neighbourhood || dir.suburb || dir.quarter || '';
+-            const ciudad = dir.city || dir.town || 'Cali';
+-
+-            let direccionFormateada = [viaCompleta, barrio, ciudad]
+-                .filter(Boolean)
+-                .join(', ');
+-
+-            if (!direccionFormateada && datos.display_name) {
+-                direccionFormateada = datos.display_name
+-                    .split(',')
+-                    .slice(0, 3)
+-                    .join(',')
+-                    .trim();
+-            }
++        if (version !== versionUbicacion) {
++            return;
++        }
+ 
+-            if (direccionFormateada) {
+-                campoDireccion.value = direccionFormateada;
+-                actualizarEnlaceGoogle(direccionFormateada);
+-                estado.textContent = 'Dirección completada automáticamente. Verifica que sea correcta antes de guardar.';
+-            } else {
+-                estado.textContent = 'Ubicación marcada, pero no se encontró nombre de vía exacto. Escribe la dirección manualmente.';
+-            }
+-        } catch (error) {
+-            console.warn('Error en geocodificación inversa:', error);
+-            estado.textContent = 'Ubicación marcada. No se pudo consultar la dirección automática; ingrésala manualmente.';
++        if (direccion) {
++            asignarDireccion(direccion);
++            estado.textContent = 'Dirección aproximada. Verifica la nomenclatura antes de guardar.';
++        } else {
++            estado.textContent = 'La ubicación quedó marcada. Escribe o verifica la dirección antes de guardar.';
+         }
+     }
+ 
+@@ -425,7 +426,7 @@ function colocarMarcador(lat, lon, autocompletarDireccion = false) {
+             lat < -90 || lat > 90 ||
+             lon < -180 || lon > 180
+         ) {
+-            return;
++            return false;
+         }
+ 
+         campoLatitud.value = lat.toFixed(7);
+@@ -455,6 +456,8 @@ function colocarMarcador(lat, lon, autocompletarDireccion = false) {
+         if (autocompletarDireccion) {
+             completarDireccionDesdeCoordenadas(lat, lon);
+         }
++
++        return true;
+     }
+ 
+     mapa.on('click', function (evento) {
+@@ -523,6 +526,7 @@ function conTiempoLimite(url, milisegundos = 9000) {
+                     lat: item.location.y,
+                     lon: item.location.x,
+                     nombre: item.address,
++                    direccion: item.attributes?.Place_addr?.trim() || item.address,
+                     fuente: 'ArcGIS'
+                 };
+             });
+@@ -579,6 +583,7 @@ function conTiempoLimite(url, milisegundos = 9000) {
+                         p.state,
+                         p.country
+                     ].filter(Boolean).join(', '),
++                    direccion: p.street ? [p.street, p.housenumber].filter(Boolean).join(' #') : '',
+                     fuente: 'Photon'
+                 };
+             });
+@@ -621,6 +626,7 @@ function conTiempoLimite(url, milisegundos = 9000) {
+                     lat: item.lat,
+                     lon: item.lon,
+                     nombre: item.display_name,
++                    direccion: item.address?.road ? [item.address.road, item.address.house_number].filter(Boolean).join(' #') : '',
+                     fuente: 'OpenStreetMap'
+                 };
+             });
+@@ -657,9 +663,13 @@ function mostrarResultados(lugares) {
+ 
+             boton.addEventListener('click', function () {
+ 
+-                campoDireccion.value = lugar.nombre;
+-                actualizarEnlaceGoogle(lugar.nombre);
+-                colocarMarcador(lugar.lat, lugar.lon, false);
++                if (!colocarMarcador(lugar.lat, lugar.lon, false)) {
++                    estado.textContent = 'El resultado no tiene coordenadas válidas. Selecciona otra ubicación.';
++                    return;
++                }
++
++                versionUbicacion++;
++                asignarDireccion(lugar.direccion || lugar.nombre || '');
+ 
+                 estado.textContent =
+                     'Resultado seleccionado. Comprueba que el marcador esté en el domicilio correcto.';
+@@ -703,6 +713,7 @@ function mostrarResultados(lugares) {
+ 
+         actualizarEnlaceGoogle(consultaOriginal);
+ 
++        const version = ++versionUbicacion;
+         botonBuscar.disabled = true;
+         botonBuscar.textContent = 'Buscando...';
+ 
+@@ -731,6 +742,9 @@ function mostrarResultados(lugares) {
+                         'Buscando con ' + servicio.nombre + '...';
+ 
+                     const lugares = await servicio.buscar(consulta);
++                    if (version !== versionUbicacion) {
++                        return;
++                    }
+ 
+                     if (lugares.length > 0) {
+ 
+@@ -741,6 +755,10 @@ function mostrarResultados(lugares) {
+ 
+                 } catch (error) {
+ 
++                    if (version !== versionUbicacion) {
++                        return;
++                    }
++
+                     console.warn(
+                         'Falló ' + servicio.nombre + ':',
+                         error
+@@ -784,6 +802,9 @@ function mostrarResultados(lugares) {
+     // ==========================================
+ 
+     campoDireccion.addEventListener('input', function () {
++        versionUbicacion++;
++        resultados.replaceChildren();
++        estado.textContent = '';
+         actualizarEnlaceGoogle(campoDireccion.value);
+     });
+ 
+diff --git a/tests/Feature/ControlDeSolicitudesTest.php b/tests/Feature/ControlDeSolicitudesTest.php
+index e75d85e..f17b5b4 100644
+--- a/tests/Feature/ControlDeSolicitudesTest.php
++++ b/tests/Feature/ControlDeSolicitudesTest.php
+@@ -111,6 +111,42 @@ public function test_cada_encuestador_ve_sus_visitas_solo_despues_de_la_entrega(
+             ->assertDontSee('Visita primera');
+     }
+ 
++    public function test_mapa_filtra_por_radicacion_y_ubica_la_solicitud_en_su_domicilio(): void
++    {
++        $ventanilla = User::factory()->create(['role' => 'ventanilla']);
++        $enrutador = User::factory()->create(['role' => 'enrutador']);
++        $datos = [
++            ...$this->datosSolicitud('Nombre reservado'),
++            'punto_atencion' => 'Comuna 6',
++            'latitud' => 3.4527,
++            'longitud' => -76.561,
++        ];
++
++        $this->actingAs($ventanilla)
++            ->post(route('ventanilla.solicitudes.store'), $datos)
++            ->assertRedirect(route('ventanilla.solicitudes.create'));
++
++        $radicada = Solicitud::sole();
++        Solicitud::create($this->datosSolicitud('Otra solicitud'));
++
++        $url = route('enrutador.puntos', ['solicitudes' => 1, 'punto' => 'Comuna 6']);
++        $this->get($url)->assertForbidden();
++        $this->actingAs($enrutador);
++
++        $this->get(route('enrutador.puntos'))->assertOk()
++            ->assertViewHas('solicitudesMapa', fn ($solicitudes) => $solicitudes->isEmpty());
++
++        $this->get($url)->assertOk()->assertViewHas('solicitudesMapa', fn ($solicitudes) => $solicitudes->all() === [[
++            'id' => $radicada->id,
++            'punto' => 'Comuna 6',
++            'sector' => 'Comuna 1',
++            'coordenadas' => [3.4527, -76.561],
++        ]])->assertDontSee('Nombre reservado');
++
++        $this->get(route('enrutador.puntos', ['solicitudes' => 1]))->assertOk()
++            ->assertViewHas('solicitudesMapa', fn ($solicitudes) => $solicitudes->count() === 2);
++    }
++
+     private function datosSolicitud(string $nombres): array
+     {
+         return [

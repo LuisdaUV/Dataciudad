@@ -21,10 +21,12 @@
         }
 
         .puntos-mapa-panel {
-            display: grid;
+            display: flex;
+            flex-direction: column;
         }
 
         #mapa-puntos {
+            flex: 1;
             min-height: 480px;
             border: 1px solid #dbe5ec;
             border-radius: 12px;
@@ -150,6 +152,42 @@
             margin: 3px 0;
         }
 
+        .solicitudes-filtro {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: end;
+            margin-bottom: 12px;
+        }
+
+        .solicitudes-filtro label {
+            display: grid;
+            gap: 5px;
+            min-width: 0;
+            max-width: 100%;
+            font-weight: 600;
+        }
+
+        .solicitudes-filtro select {
+            width: 100%;
+        }
+
+        .solicitud-pin {
+            display: block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid white;
+            border-radius: 3px;
+            background: var(--punto-color);
+            box-shadow: 0 0 0 1px var(--punto-color);
+            transform: rotate(45deg);
+        }
+
+        .solicitud-marcador:focus-visible .solicitud-pin {
+            outline: 2px solid #132d40;
+            outline-offset: 3px;
+        }
+
         @media (max-width: 760px) {
             .puntos-grid { grid-template-columns: minmax(0, 1fr); }
             #mapa-puntos { min-height: clamp(290px, 48vh, 430px); }
@@ -164,7 +202,40 @@
 
         <div class="puntos-grid">
             <div class="puntos-mapa-panel">
-                <div id="mapa-puntos" data-puntos="{{ json_encode($puntos, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}" role="region" aria-label="Mapa de los puntos de atención" hidden></div>
+
+                <form class="solicitudes-filtro" method="GET" action="{{ url()->current() }}">
+                    <label for="punto-solicitudes">
+                        Solicitudes por punto de atención
+                        <select id="punto-solicitudes" name="punto">
+                            <option value="">Todos los puntos</option>
+                            @foreach($puntos as $clave => $punto)
+                                <option value="{{ $clave }}" @selected($puntoSeleccionado === $clave)>
+                                    Comuna {{ $punto['comuna'] }} · {{ $punto['nombre'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button class="btn" type="submit" name="solicitudes" value="1">Ver solicitudes</button>
+                    @if($consultarSolicitudes)
+                        <a class="btn btn-secondary" href="{{ url()->current() }}">Ocultar solicitudes</a>
+                    @endif
+                </form>
+
+                @if($consultarSolicitudes)
+                    <p class="muted" style="margin: 0 0 12px">
+                        @if($solicitudesMapa->isEmpty())
+                            No hay solicitudes georreferenciadas para esta consulta.
+                        @else
+                            {{ $solicitudesMapa->count() }} {{ $solicitudesMapa->count() === 1 ? 'solicitud georreferenciada' : 'solicitudes georreferenciadas' }}.
+                            Cada rombo señala la ubicación registrada y usa el color de su punto de atención.
+                        @endif
+                    </p>
+                @endif
+
+                <div id="mapa-puntos"
+                     data-puntos="{{ json_encode($puntos, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                     data-solicitudes="{{ json_encode($solicitudesMapa->all(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                     role="region" aria-label="Mapa de los puntos de atención" hidden></div>
                 <noscript><p class="muted">Selecciona una dirección para abrirla en Google Maps.</p></noscript>
                 <p id="aviso-mapa-puntos" class="muted" role="status" hidden>
                     El mapa no está disponible. Puedes abrir cada dirección en Google Maps.
@@ -174,6 +245,7 @@
             <section class="puntos-directorio" aria-labelledby="titulo-directorio">
                 <h2 id="titulo-directorio">Directorio de puntos</h2>
                 <ul class="puntos-lista">
+                    @php($totalesPorPunto = $solicitudesMapa->countBy('punto'))
                     @foreach($puntos as $clave => $punto)
                         <li>
                             <a class="punto-enlace" style="--punto-color: {{ $punto['color'] }}"
@@ -184,6 +256,12 @@
                                     <small>Comuna {{ $punto['comuna'] }}</small>
                                     <strong>{{ $punto['nombre'] }}</strong>
                                     <span>{{ $punto['direccion'] }}</span>
+                                    @if($consultarSolicitudes && (!$puntoSeleccionado || $puntoSeleccionado === $clave))
+                                        <small>
+                                            {{ $totalesPorPunto->get($clave, 0) }}
+                                            {{ $totalesPorPunto->get($clave, 0) === 1 ? 'solicitud' : 'solicitudes' }}
+                                        </small>
+                                    @endif
                                 </span>
                                 <span class="punto-indicador" aria-hidden="true">›</span>
                             </a>
@@ -206,14 +284,47 @@
         } else {
             mapaPuntos.hidden = false;
             const puntos = JSON.parse(mapaPuntos.dataset.puntos);
+            const solicitudes = JSON.parse(mapaPuntos.dataset.solicitudes);
             const mapa = L.map(mapaPuntos, { zoomSnap: 0.5 });
-            const coordenadas = Object.values(puntos).map(punto => punto.coordenadas);
+            const ubicaciones = solicitudes.length ? solicitudes : Object.values(puntos);
+            const coordenadas = ubicaciones.map(ubicacion => ubicacion.coordenadas);
             mapa.fitBounds(coordenadas, { padding: [28, 28], maxZoom: 13.5 });
 
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
                 maxZoom: 19
             }).addTo(mapa);
+
+            solicitudes.forEach(function (solicitud) {
+                const punto = puntos[solicitud.punto];
+                const etiqueta = 'Solicitud #' + solicitud.id;
+                const pin = document.createElement('span');
+                pin.className = 'solicitud-pin';
+                pin.style.setProperty('--punto-color', punto?.color || '#586474');
+                pin.setAttribute('aria-hidden', 'true');
+
+                const contenido = document.createElement('div');
+                const titulo = document.createElement('strong');
+                const radicacion = document.createElement('div');
+                const sector = document.createElement('div');
+                titulo.textContent = etiqueta;
+                radicacion.textContent = 'Radicada en ' + (punto?.nombre || solicitud.punto || 'punto sin identificar');
+                sector.textContent = 'Sector de la solicitud: ' + solicitud.sector;
+                contenido.append(titulo, radicacion, sector);
+
+                const marcador = L.marker(solicitud.coordenadas, {
+                    title: etiqueta,
+                    zIndexOffset: 1000,
+                    icon: L.divIcon({
+                        className: 'solicitud-marcador',
+                        html: pin,
+                        iconSize: [14, 14],
+                        iconAnchor: [7, 7],
+                        popupAnchor: [0, -8]
+                    })
+                }).addTo(mapa).bindPopup(contenido);
+                marcador.getElement().setAttribute('aria-label', etiqueta);
+            });
 
             enlacesPuntos.forEach(function (enlace) {
                 const punto = puntos[enlace.dataset.punto];

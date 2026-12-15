@@ -26,9 +26,36 @@ class OperacionesController extends Controller
         return view('dashboard', compact('total', 'hoy', 'pendientes', 'rutas', 'porSector'));
     }
 
-    public function puntos()
+    public function puntos(Request $request)
     {
-        return view('operaciones.puntos', ['puntos' => config('territorio.puntos')]);
+        $puntos = config('territorio.puntos');
+        $puntoSeleccionado = $request->query('punto');
+        $consultarSolicitudes = $request->boolean('solicitudes');
+
+        abort_if(
+            $puntoSeleccionado !== null &&
+            (!is_string($puntoSeleccionado) || !isset($puntos[$puntoSeleccionado])),
+            422,
+            'El punto de atención seleccionado no es válido.'
+        );
+
+        $solicitudesMapa = collect();
+
+        if ($consultarSolicitudes) {
+            $solicitudesMapa = Solicitud::query()
+                ->when($puntoSeleccionado, fn ($consulta) => $consulta->where('punto_atencion', $puntoSeleccionado))
+                ->whereBetween('latitud', [-90, 90])
+                ->whereBetween('longitud', [-180, 180])
+                ->get(['id', 'punto_atencion', 'comuna_corregimiento', 'latitud', 'longitud'])
+                ->map(fn (Solicitud $solicitud) => [
+                    'id' => $solicitud->id,
+                    'punto' => $solicitud->punto_atencion,
+                    'sector' => $solicitud->comuna_corregimiento,
+                    'coordenadas' => [(float) $solicitud->latitud, (float) $solicitud->longitud],
+                ]);
+        }
+
+        return view('operaciones.puntos', compact('puntos', 'puntoSeleccionado', 'consultarSolicitudes', 'solicitudesMapa'));
     }
 
     public function rutas(Request $request)

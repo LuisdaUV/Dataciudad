@@ -356,6 +356,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const botonBuscar = document.getElementById('buscar');
     const campoDireccion = document.getElementById('direccion');
     const enlaceGoogle = document.getElementById('enlace-google');
+    let versionUbicacion = 0;
 
     function actualizarEnlaceGoogle(texto) {
         enlaceGoogle.href =
@@ -363,54 +364,54 @@ document.addEventListener('DOMContentLoaded', function () {
             encodeURIComponent((texto || '') + ', Cali, Colombia');
     }
 
-    // Geocodificación inversa con Nominatim al marcar punto en el mapa
+    function asignarDireccion(direccion) {
+        const texto = direccion.trim();
+        if (texto) {
+            campoDireccion.value = Array.from(texto).slice(0, campoDireccion.maxLength).join('');
+            actualizarEnlaceGoogle(campoDireccion.value);
+        }
+    }
+
     async function completarDireccionDesdeCoordenadas(lat, lon) {
-        estado.textContent = 'Obteniendo dirección del punto seleccionado...';
+        const version = ++versionUbicacion;
+        resultados.replaceChildren();
+        estado.textContent = 'Buscando una dirección cercana al marcador…';
 
+        const url = new URL('https://nominatim.openstreetmap.org/reverse');
+        url.search = new URLSearchParams({
+            format: 'jsonv2',
+            lat: lat.toFixed(7),
+            lon: lon.toFixed(7),
+            addressdetails: '1',
+            zoom: '18'
+        });
+
+        let direccion = '';
         try {
-            const url = new URL('https://nominatim.openstreetmap.org/reverse');
-            url.searchParams.set('format', 'jsonv2');
-            url.searchParams.set('lat', lat);
-            url.searchParams.set('lon', lon);
-            url.searchParams.set('addressdetails', '1');
-            url.searchParams.set('zoom', '18');
-
-            const respuesta = await conTiempoLimite(url.toString(), 8000);
-            if (!respuesta.ok) {
-                throw new Error('Nominatim reverse no respondió.');
+            const respuesta = await conTiempoLimite(url, 8000);
+            if (respuesta.ok) {
+                const datos = await respuesta.json();
+                const dir = datos.address || {};
+                const via = dir.road || dir.pedestrian || dir.residential || dir.path;
+                if (via) {
+                    const nomenclatura = [via, dir.house_number].filter(Boolean).join(' #');
+                    direccion = [nomenclatura, dir.neighbourhood || dir.suburb || dir.quarter, dir.city || dir.town]
+                        .filter(Boolean).join(', ');
+                }
             }
+        } catch {
+            // El marcador y la dirección escrita se conservan si falla la consulta.
+        }
 
-            const datos = await respuesta.json();
-            const dir = datos.address || {};
+        if (version !== versionUbicacion) {
+            return;
+        }
 
-            const via = dir.road || dir.pedestrian || dir.residential || dir.path || '';
-            const numero = dir.house_number ? ('# ' + dir.house_number) : '';
-            const viaCompleta = [via, numero].filter(Boolean).join(' ');
-            const barrio = dir.neighbourhood || dir.suburb || dir.quarter || '';
-            const ciudad = dir.city || dir.town || 'Cali';
-
-            let direccionFormateada = [viaCompleta, barrio, ciudad]
-                .filter(Boolean)
-                .join(', ');
-
-            if (!direccionFormateada && datos.display_name) {
-                direccionFormateada = datos.display_name
-                    .split(',')
-                    .slice(0, 3)
-                    .join(',')
-                    .trim();
-            }
-
-            if (direccionFormateada) {
-                campoDireccion.value = direccionFormateada;
-                actualizarEnlaceGoogle(direccionFormateada);
-                estado.textContent = 'Dirección completada automáticamente. Verifica que sea correcta antes de guardar.';
-            } else {
-                estado.textContent = 'Ubicación marcada, pero no se encontró nombre de vía exacto. Escribe la dirección manualmente.';
-            }
-        } catch (error) {
-            console.warn('Error en geocodificación inversa:', error);
-            estado.textContent = 'Ubicación marcada. No se pudo consultar la dirección automática; ingrésala manualmente.';
+        if (direccion) {
+            asignarDireccion(direccion);
+            estado.textContent = 'Dirección aproximada. Verifica la nomenclatura antes de guardar.';
+        } else {
+            estado.textContent = 'La ubicación quedó marcada. Escribe o verifica la dirección antes de guardar.';
         }
     }
 
@@ -425,7 +426,7 @@ document.addEventListener('DOMContentLoaded', function () {
             lat < -90 || lat > 90 ||
             lon < -180 || lon > 180
         ) {
-            return;
+            return false;
         }
 
         campoLatitud.value = lat.toFixed(7);
@@ -455,6 +456,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (autocompletarDireccion) {
             completarDireccionDesdeCoordenadas(lat, lon);
         }
+
+        return true;
     }
 
     mapa.on('click', function (evento) {
@@ -523,6 +526,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     lat: item.location.y,
                     lon: item.location.x,
                     nombre: item.address,
+                    direccion: item.attributes?.Place_addr?.trim() || item.address,
                     fuente: 'ArcGIS'
                 };
             });
@@ -579,6 +583,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         p.state,
                         p.country
                     ].filter(Boolean).join(', '),
+                    direccion: p.street ? [p.street, p.housenumber].filter(Boolean).join(' #') : '',
                     fuente: 'Photon'
                 };
             });
@@ -621,6 +626,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     lat: item.lat,
                     lon: item.lon,
                     nombre: item.display_name,
+                    direccion: item.address?.road ? [item.address.road, item.address.house_number].filter(Boolean).join(' #') : '',
                     fuente: 'OpenStreetMap'
                 };
             });
@@ -657,9 +663,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
             boton.addEventListener('click', function () {
 
-                campoDireccion.value = lugar.nombre;
-                actualizarEnlaceGoogle(lugar.nombre);
-                colocarMarcador(lugar.lat, lugar.lon, false);
+                if (!colocarMarcador(lugar.lat, lugar.lon, false)) {
+                    estado.textContent = 'El resultado no tiene coordenadas válidas. Selecciona otra ubicación.';
+                    return;
+                }
+
+                versionUbicacion++;
+                asignarDireccion(lugar.direccion || lugar.nombre || '');
 
                 estado.textContent =
                     'Resultado seleccionado. Comprueba que el marcador esté en el domicilio correcto.';
@@ -703,6 +713,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         actualizarEnlaceGoogle(consultaOriginal);
 
+        const version = ++versionUbicacion;
         botonBuscar.disabled = true;
         botonBuscar.textContent = 'Buscando...';
 
@@ -731,6 +742,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         'Buscando con ' + servicio.nombre + '...';
 
                     const lugares = await servicio.buscar(consulta);
+                    if (version !== versionUbicacion) {
+                        return;
+                    }
 
                     if (lugares.length > 0) {
 
@@ -740,6 +754,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
 
                 } catch (error) {
+
+                    if (version !== versionUbicacion) {
+                        return;
+                    }
 
                     console.warn(
                         'Falló ' + servicio.nombre + ':',
@@ -784,6 +802,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // ==========================================
 
     campoDireccion.addEventListener('input', function () {
+        versionUbicacion++;
+        resultados.replaceChildren();
+        estado.textContent = '';
         actualizarEnlaceGoogle(campoDireccion.value);
     });
 
