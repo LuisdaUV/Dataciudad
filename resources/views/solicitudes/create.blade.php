@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Nueva solicitud | DataCiudad')
@@ -200,8 +199,7 @@
         </div>
 
         <p class="ayuda">
-            Escribe la dirección completa o el nombre del lugar.
-            Selecciona el resultado correcto y verifica el marcador.
+            Escribe la dirección completa o haz clic directamente en el mapa para autocompletar la dirección.
         </p>
 
         <div id="estado-busqueda" class="ayuda" aria-live="polite"></div>
@@ -221,8 +219,7 @@
         <div id="mapa"></div>
 
         <p class="ayuda">
-            Si el buscador no encuentra el lugar, puedes hacer clic
-            directamente en el mapa o mover el marcador azul.
+            Puedes hacer clic directamente en el mapa o arrastrar el marcador azul; la dirección se completará automáticamente.
         </p>
 
         <div class="grid" style="margin-top:18px">
@@ -360,7 +357,64 @@ document.addEventListener('DOMContentLoaded', function () {
     const campoDireccion = document.getElementById('direccion');
     const enlaceGoogle = document.getElementById('enlace-google');
 
-    function colocarMarcador(lat, lon) {
+    function actualizarEnlaceGoogle(texto) {
+        enlaceGoogle.href =
+            'https://www.google.com/maps/search/?api=1&query=' +
+            encodeURIComponent((texto || '') + ', Cali, Colombia');
+    }
+
+    // Geocodificación inversa con Nominatim al marcar punto en el mapa
+    async function completarDireccionDesdeCoordenadas(lat, lon) {
+        estado.textContent = 'Obteniendo dirección del punto seleccionado...';
+
+        try {
+            const url = new URL('https://nominatim.openstreetmap.org/reverse');
+            url.searchParams.set('format', 'jsonv2');
+            url.searchParams.set('lat', lat);
+            url.searchParams.set('lon', lon);
+            url.searchParams.set('addressdetails', '1');
+            url.searchParams.set('zoom', '18');
+
+            const respuesta = await conTiempoLimite(url.toString(), 8000);
+            if (!respuesta.ok) {
+                throw new Error('Nominatim reverse no respondió.');
+            }
+
+            const datos = await respuesta.json();
+            const dir = datos.address || {};
+
+            const via = dir.road || dir.pedestrian || dir.residential || dir.path || '';
+            const numero = dir.house_number ? ('# ' + dir.house_number) : '';
+            const viaCompleta = [via, numero].filter(Boolean).join(' ');
+            const barrio = dir.neighbourhood || dir.suburb || dir.quarter || '';
+            const ciudad = dir.city || dir.town || 'Cali';
+
+            let direccionFormateada = [viaCompleta, barrio, ciudad]
+                .filter(Boolean)
+                .join(', ');
+
+            if (!direccionFormateada && datos.display_name) {
+                direccionFormateada = datos.display_name
+                    .split(',')
+                    .slice(0, 3)
+                    .join(',')
+                    .trim();
+            }
+
+            if (direccionFormateada) {
+                campoDireccion.value = direccionFormateada;
+                actualizarEnlaceGoogle(direccionFormateada);
+                estado.textContent = 'Dirección completada automáticamente. Verifica que sea correcta antes de guardar.';
+            } else {
+                estado.textContent = 'Ubicación marcada, pero no se encontró nombre de vía exacto. Escribe la dirección manualmente.';
+            }
+        } catch (error) {
+            console.warn('Error en geocodificación inversa:', error);
+            estado.textContent = 'Ubicación marcada. No se pudo consultar la dirección automática; ingrésala manualmente.';
+        }
+    }
+
+    function colocarMarcador(lat, lon, autocompletarDireccion = false) {
 
         lat = Number(lat);
         lon = Number(lon);
@@ -392,26 +446,28 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const posicion = evento.target.getLatLng();
 
-                colocarMarcador(posicion.lat, posicion.lng);
+                colocarMarcador(posicion.lat, posicion.lng, true);
             });
         }
 
         mapa.setView([lat, lon], 17);
+
+        if (autocompletarDireccion) {
+            completarDireccionDesdeCoordenadas(lat, lon);
+        }
     }
 
     mapa.on('click', function (evento) {
 
         colocarMarcador(
             evento.latlng.lat,
-            evento.latlng.lng
+            evento.latlng.lng,
+            true
         );
-
-        estado.textContent =
-            'Ubicación marcada manualmente. Verifica el punto antes de guardar.';
     });
 
     if (campoLatitud.value && campoLongitud.value) {
-        colocarMarcador(campoLatitud.value, campoLongitud.value);
+        colocarMarcador(campoLatitud.value, campoLongitud.value, false);
     }
 
     // ==========================================
@@ -439,7 +495,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Servicio 1: ArcGIS
-
     async function buscarArcGIS(consulta) {
 
         const url = new URL(
@@ -474,7 +529,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Servicio 2: Photon
-
     async function buscarPhoton(consulta) {
 
         const url = new URL('https://photon.komoot.io/api/');
@@ -531,7 +585,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Servicio 3: Nominatim
-
     async function buscarNominatim(consulta) {
 
         const url = new URL(
@@ -604,7 +657,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
             boton.addEventListener('click', function () {
 
-                colocarMarcador(lugar.lat, lugar.lon);
+                campoDireccion.value = lugar.nombre;
+                actualizarEnlaceGoogle(lugar.nombre);
+                colocarMarcador(lugar.lat, lugar.lon, false);
 
                 estado.textContent =
                     'Resultado seleccionado. Comprueba que el marcador esté en el domicilio correcto.';
@@ -646,9 +701,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        enlaceGoogle.href =
-            'https://www.google.com/maps/search/?api=1&query=' +
-            encodeURIComponent(consultaOriginal + ', Cali, Colombia');
+        actualizarEnlaceGoogle(consultaOriginal);
 
         botonBuscar.disabled = true;
         botonBuscar.textContent = 'Buscando...';
@@ -667,7 +720,6 @@ document.addEventListener('DOMContentLoaded', function () {
         ];
 
         let lugaresEncontrados = [];
-        const errores = [];
 
         try {
 
@@ -693,8 +745,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         'Falló ' + servicio.nombre + ':',
                         error
                     );
-
-                    errores.push(servicio.nombre);
                 }
             }
 
@@ -734,12 +784,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // ==========================================
 
     campoDireccion.addEventListener('input', function () {
-
-        enlaceGoogle.href =
-            'https://www.google.com/maps/search/?api=1&query=' +
-            encodeURIComponent(
-                campoDireccion.value + ', Cali, Colombia'
-            );
+        actualizarEnlaceGoogle(campoDireccion.value);
     });
 
     setTimeout(function () {
